@@ -6,8 +6,9 @@ type SiteInfo = {
 };
 
 export const siteInfo = {
-  name: "Next-Stage",
-  title: "Next-Stage",
-  description: "A modern, type-safe Next.js starter template designed for AI-driven development",
-  url: "https://next-stage-demo.vercel.app/",
+  name: "ISGP · Instituto de Estudios en Prosperidad Global",
+  title: "Registro Seminarios ISGP",
+  description:
+    "Formulario de inscripción para los seminarios universitarios de 10 días del Instituto de Estudios en Prosperidad Global (ISGP).",
+  url: "http://localhost:3000",
 } as const satisfies SiteInfo;
