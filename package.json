@@ -1,0 +1,63 @@
+{
+  "name": "next-stage",
+  "description": "A modern, type-safe Next.js starter template designed for AI-driven development",
+  "version": "0.3.4",
+  "author": "Kazuki Yonemoto (https://dev.to/tim_yone)",
+  "license": "MIT",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "bun run lint:markup && bun run lint:biome",
+    "lint:markup": "markuplint \"./src/**/*.{jsx,tsx}\"",
+    "lint:biome": "biome lint .",
+    "format": "biome format . --write",
+    "typecheck": "node node_modules/typescript-7/bin/tsc --noEmit",
+    "test:unit": "bun test \"**/*.test.ts\"",
+    "test:e2e": "bun playwright test",
+    "test:e2e:ui": "bun playwright test --ui",
+    "test:codegen": "bun playwright codegen",
+    "check": "biome check . --write && bun run lint:markup && bun run typecheck",
+    "skills": "bunx skills add vercel-labs/agent-skills -s vercel-react-best-practices web-design-guidelines -y && bunx skills add shadcn-ui/ui -s shadcn -y && bunx skills add anthropics/skills -s frontend-design -y && bunx skills add microsoft/playwright-cli -s playwright-cli -y && bunx skills add honojs/skills -s hono -y && bunx skills add obra/superpowers -s verification-before-completion systematic-debugging -y",
+    "rules:cursor": "bun run _tasks/copy-rules.ts cursor",
+    "rules:windsurf": "bun run _tasks/copy-rules.ts windsurf",
+    "rules:copilot": "bun run _tasks/copy-rules.ts copilot",
+    "rules:kiro": "bun run _tasks/copy-rules.ts kiro",
+    "rules": "bun run _tasks/copy-rules.ts cursor && bun run _tasks/copy-rules.ts windsurf && bun run _tasks/copy-rules.ts copilot && bun run _tasks/copy-rules.ts kiro",
+    "upgradeps": "bunx upgradeps"
+  },
+  "dependencies": {
+    "@hono/zod-validator": "^0.9.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "hono": "^4.13.23",
+    "lucide-react": "^1.88.0",
+    "next": "^16.5.0",
+    "next-themes": "^0.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@markuplint/jsx-parser": "^5.9.0",
+    "@markuplint/react-spec": "^5.9.0",
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "markuplint": "^5.9.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3",
+    "typescript-7": "npm:typescript@^7.0.2"
+  },
+  "overrides": {
+    "brace-expansion": "^5.0.9",
+    "js-yaml": "^4.3.0",
+    "uuid": "^13.0.2"
+  }
+}
