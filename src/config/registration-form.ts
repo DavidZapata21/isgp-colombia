@@ -381,3 +381,11 @@ export function getDefaultValues(fields: readonly FormField[]): FormValues {
   }
   return values;
 }
+
+export function getUnitOptions(config: FormConfig): { value: string; label: string }[] {
+  const unitField = config.fields.find((field) => field.id === config.unitField);
+  return (unitField?.options ?? []).map((option) => ({
+    value: getOptionValue(option),
+    label: getOptionLabel(option),
+  }));
+}
