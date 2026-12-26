@@ -870,8 +870,114 @@ dl.isgp-sum dd {
   color: #fff;
 }
 
+/* Form stepper */
+.isgp-stepper {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.isgp-stepper-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.isgp-stepper-count {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--brand);
+}
+
+.isgp-stepper-bar {
+  height: 7px;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.isgp-stepper-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--grad);
+  transition: width 0.2s ease;
+}
+
+.isgp-stepper-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.isgp-step-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.isgp-step-item.active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--fg);
+  font-weight: 700;
+}
+
+.isgp-step-item.done {
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--line));
+  color: var(--ok);
+}
+
+.isgp-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  flex: none;
+  background: var(--surface2);
+  color: var(--muted);
+}
+
+.isgp-step-item.active .isgp-step-num {
+  background: var(--brand);
+  color: var(--brand-fg);
+}
+
+.isgp-step-item.done .isgp-step-num {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.isgp-step-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .isgp-toast {
+  .isgp-toast,
+  .isgp-stepper-bar > i {
     transition: none;
   }
 }
@@ -881,7 +987,8 @@ dl.isgp-sum dd {
     font-size: 25px;
   }
   .isgp-grid,
-  .isgp-qb {
+  .isgp-qb,
+  .isgp-stepper-list {
     grid-template-columns: minmax(0, 1fr);
   }
   .isgp-card {

@@ -1,18 +1,21 @@
 import { expect, test } from "@playwright/test";
 
-test("renders ISGP registration form and reveals sections after choosing a unit", async ({
-  page,
-}) => {
+test("renders ISGP registration form in 3 sections with Siguiente navigation", async ({ page }) => {
   await page.goto("/");
 
   await expect(page).toHaveTitle(/Registro Seminarios ISGP/);
   await expect(page.getByRole("heading", { name: "Registro de participantes" })).toBeVisible();
-  await expect(page.getByText("Elige tu unidad para continuar con el registro.")).toBeVisible();
+  await expect(page.getByText("Sección 1 de 3")).toBeVisible();
+  await expect(
+    page.getByText("Elige tu unidad y pulsa Siguiente para continuar con el registro.")
+  ).toBeVisible();
 
   await page.getByLabel(/Unidad a la que pertenece/).selectOption("Unidad Córdoba Sucre");
+  await page.getByRole("button", { name: "Siguiente" }).click();
 
+  await expect(page.getByText("Sección 2 de 3")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Datos personales" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Enviar registro" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Siguiente" })).toBeVisible();
 });
 
 test("renders ISGP admin portal initial page at /admin", async ({ page }) => {

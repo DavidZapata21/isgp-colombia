@@ -25,6 +25,7 @@ import {
   getUnitRule,
   isUnitClosed,
 } from "@/lib/form-schedule";
+import { buildFormSteps } from "@/lib/form-steps";
 import { applyBrandToDocument } from "@/lib/form-theme";
 import {
   cleanRegistrationValues,
@@ -270,6 +271,7 @@ export function RegistrationForm({ configOverride, preview = false }: Registrati
 
   const [values, setValues] = useState<FormValues>(() => getDefaultValues(config.fields));
   const [errors, setErrors] = useState<FormErrors>({});
+  const [stepIndex, setStepIndex] = useState(0);
   const [submitted, setSubmitted] = useState<SubmittedPreview | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
 
@@ -324,9 +326,70 @@ export function RegistrationForm({ configOverride, preview = false }: Registrati
     });
   }, []);
 
+  const steps = buildFormSteps(config);
+  const safeStepIndex = Math.min(stepIndex, Math.max(0, steps.length - 1));
+  const currentStep = steps[safeStepIndex];
+  const isLastStep = safeStepIndex >= steps.length - 1;
+
+  const focusFirstInvalid = (
+    targetFields: readonly FormField[],
+    validationErrors: FormErrors
+  ): boolean => {
+    const firstInvalid = getInputFields(targetFields).find((field) => validationErrors[field.id]);
+    if (!firstInvalid) return false;
+
+    const container = fieldNodesRef.current[firstInvalid.id];
+    if (container) {
+      container.scrollIntoView({ behavior: "smooth", block: "center" });
+      const focusTarget = container.querySelector<HTMLElement>("input, select, textarea");
+      focusTarget?.focus({ preventScroll: true });
+    }
+    showToast("Revisa los campos marcados en rojo.", "bad");
+    return true;
+  };
+
+  const handleNextStep = () => {
+    if (!currentStep) return;
+
+    const gate = getUnitField(config);
+    if (gate && currentStep.fields.some((field) => field.id === gate.id)) {
+      const selected = values[gate.id];
+      const selectedStr = typeof selected === "string" ? selected : "";
+      if (!selectedStr.trim()) {
+        const unitErr = { [gate.id]: "Este campo es obligatorio." };
+        setErrors((prev) => ({ ...prev, ...unitErr }));
+        focusFirstInvalid(currentStep.fields, unitErr);
+        return;
+      }
+      if (isUnitClosed(config, selectedStr)) {
+        showToast("Las inscripciones de esta unidad están cerradas.", "bad");
+        return;
+      }
+    }
+
+    const stepErrors = validateRegistration(currentStep.fields, values);
+    if (Object.keys(stepErrors).length > 0) {
+      setErrors((prev) => ({ ...prev, ...stepErrors }));
+      focusFirstInvalid(currentStep.fields, stepErrors);
+      return;
+    }
+
+    setStepIndex((prev) => Math.min(prev + 1, Math.max(0, steps.length - 1)));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handlePrevStep = () => {
+    setStepIndex((prev) => Math.max(0, prev - 1));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (preview) return;
+    if (!isLastStep) {
+      handleNextStep();
+      return;
+    }
 
     const closeReason = getFormCloseReason(config);
     if (closeReason) {
@@ -347,15 +410,14 @@ export function RegistrationForm({ configOverride, preview = false }: Registrati
     setErrors(validationErrors);
 
     const firstInvalid = getInputFields(config.fields).find((field) => validationErrors[field.id]);
-
     if (firstInvalid) {
-      const container = fieldNodesRef.current[firstInvalid.id];
-      if (container) {
-        container.scrollIntoView({ behavior: "smooth", block: "center" });
-        const focusTarget = container.querySelector<HTMLElement>("input, select, textarea");
-        focusTarget?.focus({ preventScroll: true });
+      const targetStepIdx = steps.findIndex((step) =>
+        step.fields.some((field) => field.id === firstInvalid.id)
+      );
+      if (targetStepIdx >= 0 && targetStepIdx !== safeStepIndex) {
+        setStepIndex(targetStepIdx);
       }
-      showToast("Revisa los campos marcados en rojo.", "bad");
+      focusFirstInvalid(config.fields, validationErrors);
       return;
     }
 
@@ -366,6 +428,7 @@ export function RegistrationForm({ configOverride, preview = false }: Registrati
     });
     setValues(getDefaultValues(config.fields));
     setErrors({});
+    setStepIndex(0);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -373,6 +436,7 @@ export function RegistrationForm({ configOverride, preview = false }: Registrati
     setSubmitted(null);
     setValues(getDefaultValues(config.fields));
     setErrors({});
+    setStepIndex(0);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -396,9 +460,12 @@ export function RegistrationForm({ configOverride, preview = false }: Registrati
 
   const formCloseReason = getFormCloseReason(config);
 
-  const remainingSections = groupFormFields(
-    config.fields.filter((field) => !unitGateField || field.id !== unitGateField.id)
+  const currentStepSections = currentStep ? groupFormFields(currentStep.fields) : [];
+  const isUnitStep = Boolean(
+    unitGateField && currentStep?.fields.some((field) => field.id === unitGateField.id)
   );
+  const progressPercent =
+    steps.length > 0 ? Math.round(((safeStepIndex + 1) / steps.length) * 100) : 100;
 
   const summaryRows = submitted
     ? (
@@ -558,59 +625,94 @@ export function RegistrationForm({ configOverride, preview = false }: Registrati
             style={{ marginTop: "22px" }}
             onSubmit={handleSubmit}
           >
-            {unitGateField ? (
-              <section className="isgp-sec">
-                <h2 className="isgp-h2">{unitGateField.section || "Tu unidad"}</h2>
-                <div className="isgp-grid">
-                  <FieldControl
-                    field={unitGateField}
-                    config={config}
-                    value={values[unitGateField.id]}
-                    error={errors[unitGateField.id]}
-                    fullWidth
-                    isUnitField
-                    onChange={handleFieldChange}
-                    registerNode={registerNode}
-                  />
+            {steps.length > 0 ? (
+              <section className="isgp-stepper" aria-label="Progreso del registro">
+                <div className="isgp-stepper-head">
+                  <span className="isgp-stepper-count">
+                    {`Sección ${safeStepIndex + 1} de ${steps.length}`}
+                  </span>
+                  <span className="isgp-small isgp-muted">{currentStep?.title}</span>
                 </div>
+                <div className="isgp-stepper-bar" aria-hidden="true">
+                  <i style={{ width: `${progressPercent}%` }} />
+                </div>
+                <ol className="isgp-stepper-list">
+                  {steps.map((step, idx) => {
+                    const isActive = idx === safeStepIndex;
+                    const isDone = idx < safeStepIndex;
+                    return (
+                      <li
+                        key={step.id}
+                        className={`isgp-step-item${isActive ? " active" : isDone ? " done" : ""}`}
+                        aria-current={isActive ? "step" : undefined}
+                      >
+                        <span className="isgp-step-num" aria-hidden="true">
+                          {isDone ? "✓" : idx + 1}
+                        </span>
+                        <span className="isgp-step-title">{`Sección ${idx + 1}`}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
               </section>
             ) : null}
 
-            {!hasSelectedUnit ? (
-              <div className="isgp-banner-note ok">
-                Elige tu unidad para continuar con el registro.
-              </div>
-            ) : selectedUnitClosed ? (
-              renderClosedUnitNotice()
-            ) : (
-              <>
-                {remainingSections.map((section) => (
-                  <section key={section.name || "sin-seccion"} className="isgp-sec">
-                    {section.name ? <h2 className="isgp-h2">{section.name}</h2> : null}
-                    <div className="isgp-grid">
-                      {section.items.map((field) => (
-                        <FieldControl
-                          key={field.id}
-                          field={field}
-                          config={config}
-                          value={values[field.id]}
-                          error={errors[field.id]}
-                          onChange={handleFieldChange}
-                          registerNode={registerNode}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ))}
-
-                <div className="isgp-submitrow">
-                  <button type="submit" className="isgp-btn primary" disabled={preview}>
-                    Enviar registro
-                  </button>
-                  <span className="isgp-small isgp-muted">Los campos con * son obligatorios.</span>
+            {currentStepSections.map((section) => (
+              <section key={section.name || "sin-seccion"} className="isgp-sec">
+                {section.name ? <h2 className="isgp-h2">{section.name}</h2> : null}
+                <div className="isgp-grid">
+                  {section.items.map((field) => {
+                    const isGate = Boolean(unitGateField && field.id === unitGateField.id);
+                    return (
+                      <FieldControl
+                        key={field.id}
+                        field={field}
+                        config={config}
+                        value={values[field.id]}
+                        error={errors[field.id]}
+                        fullWidth={isGate}
+                        isUnitField={isGate}
+                        onChange={handleFieldChange}
+                        registerNode={registerNode}
+                      />
+                    );
+                  })}
                 </div>
-              </>
-            )}
+              </section>
+            ))}
+
+            {isUnitStep && !hasSelectedUnit ? (
+              <div className="isgp-banner-note ok">
+                Elige tu unidad y pulsa Siguiente para continuar con el registro.
+              </div>
+            ) : null}
+
+            {isUnitStep && selectedUnitClosed ? renderClosedUnitNotice() : null}
+
+            <div className="isgp-submitrow">
+              {safeStepIndex > 0 ? (
+                <button type="button" className="isgp-btn" onClick={handlePrevStep}>
+                  Anterior
+                </button>
+              ) : null}
+
+              {!isLastStep ? (
+                <button
+                  type="button"
+                  className="isgp-btn primary"
+                  disabled={isUnitStep && selectedUnitClosed}
+                  onClick={handleNextStep}
+                >
+                  Siguiente
+                </button>
+              ) : (
+                <button type="submit" className="isgp-btn primary" disabled={preview}>
+                  Enviar registro
+                </button>
+              )}
+
+              <span className="isgp-small isgp-muted">Los campos con * son obligatorios.</span>
+            </div>
           </form>
         )}
       </div>
