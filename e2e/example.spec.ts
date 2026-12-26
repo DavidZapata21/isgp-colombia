@@ -23,3 +23,18 @@ test("renders ISGP admin portal initial page at /admin", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Estado por unidad" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Unidad Córdoba Sucre" })).toBeVisible();
 });
+
+test("loads questions from a JSON file in /admin/constructor without manual editing", async ({
+  page,
+}) => {
+  await page.goto("/admin/constructor");
+
+  await expect(page).toHaveTitle(/Constructor del formulario/);
+  await expect(page.getByRole("heading", { name: "Constructor del formulario" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Subir archivo JSON" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Descargar JSON actual" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Eliminar preguntas existentes" })).toBeVisible();
+  await expect(page.getByLabel("Casilla de carga de preguntas (JSON)")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Agregar" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Editar" })).toHaveCount(0);
+});

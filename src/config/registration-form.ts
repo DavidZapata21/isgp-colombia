@@ -26,15 +26,38 @@ export type FormField = {
   max?: number;
   pattern?: string;
   patternMessage?: string;
+  chart?: boolean;
+};
+
+export type BrandPalette = {
+  n?: string;
+  l: string;
+  d: string;
+  a: string;
+  ad: string;
+};
+
+export type UnitRule = {
+  close?: string;
+  closed?: boolean;
+  email?: string;
 };
 
 export type FormConfig = {
+  open: boolean;
+  autoClose: boolean;
+  autoCloseAt: string;
   editionName: string;
   title: string;
   org: string;
   description: string;
   thanks: string;
+  brand: string;
+  custom: BrandPalette | null;
+  banner: string | null;
   unitField: string;
+  contactEmail: string;
+  units: Record<string, UnitRule>;
   fields: readonly FormField[];
 };
 
@@ -46,6 +69,88 @@ export type FieldSection = {
   name: string;
   items: FormField[];
 };
+
+export const DEFAULT_BANNER_SRC = "/images/banner-portada.jpg";
+
+export const PALETTES: Record<string, BrandPalette & { n: string }> = {
+  azul: {
+    n: "Azul eléctrico",
+    l: "#1459e8",
+    d: "#7aa7ff",
+    a: "#00a99d",
+    ad: "#3fe0cf",
+  },
+  fucsia: {
+    n: "Fucsia",
+    l: "#d11f6b",
+    d: "#ff7fb3",
+    a: "#ff8a00",
+    ad: "#ffb347",
+  },
+  naranja: {
+    n: "Naranja",
+    l: "#c9460a",
+    d: "#ff9d66",
+    a: "#f2b705",
+    ad: "#ffd75e",
+  },
+  turquesa: {
+    n: "Turquesa",
+    l: "#007b82",
+    d: "#4fe3d8",
+    a: "#ff5d73",
+    ad: "#ff8fa0",
+  },
+  violeta: {
+    n: "Violeta",
+    l: "#6a2fd1",
+    d: "#b79bff",
+    a: "#ff3d9a",
+    ad: "#ff82c0",
+  },
+  verde: {
+    n: "Verde vivo",
+    l: "#0b7d45",
+    d: "#5be39a",
+    a: "#f2c200",
+    ad: "#ffe066",
+  },
+  mar: {
+    n: "Mar clásico",
+    l: "#0f4c75",
+    d: "#6bb6e6",
+    a: "#c9a15a",
+    ad: "#d8b774",
+  },
+};
+
+export const FIELD_TYPES: readonly { value: FieldType; label: string }[] = [
+  { value: "text", label: "Texto corto" },
+  { value: "textarea", label: "Texto largo" },
+  { value: "email", label: "Correo electrónico" },
+  { value: "tel", label: "Teléfono" },
+  { value: "number", label: "Número" },
+  { value: "date", label: "Fecha" },
+  { value: "select", label: "Lista desplegable" },
+  { value: "radio", label: "Opción única (botones)" },
+  { value: "multiselect", label: "Selección múltiple" },
+  { value: "checkbox", label: "Casilla de aceptación" },
+  { value: "info", label: "Bloque de información o imagen" },
+];
+
+export const FIELD_TYPE_NAMES: Record<FieldType, string> = Object.fromEntries(
+  FIELD_TYPES.map((item) => [item.value, item.label])
+) as Record<FieldType, string>;
+
+export const CHOICE_FIELD_TYPES = new Set<FieldType>(["select", "radio", "multiselect"]);
+
+export const PLACEHOLDER_FIELD_TYPES = new Set<FieldType>([
+  "text",
+  "email",
+  "tel",
+  "number",
+  "textarea",
+]);
 
 export const PAISES = [
   "Colombia",
@@ -95,6 +200,9 @@ export const COUNTRY_CODES = [
 ].map(([code, country]) => `${code} | ${code} ${country}`);
 
 export const REGISTRATION_FORM_CONFIG: FormConfig = {
+  open: true,
+  autoClose: false,
+  autoCloseAt: "",
   editionName: "Seminario de 10 días",
   title: "Registro de participantes",
   org: "ISGP · Instituto de Estudios en Prosperidad Global",
@@ -102,7 +210,12 @@ export const REGISTRATION_FORM_CONFIG: FormConfig = {
     "Seminario universitario de 10 días. Diligencia este formulario una vez por participante.",
   thanks:
     "Tu registro fue validado correctamente. Próximamente habilitaremos el almacenamiento y el módulo de pagos para guardar tu inscripción.",
+  brand: "azul",
+  custom: null,
+  banner: DEFAULT_BANNER_SRC,
   unitField: "unidad",
+  contactEmail: "",
+  units: {},
   fields: [
     {
       id: "unidad",
@@ -110,6 +223,7 @@ export const REGISTRATION_FORM_CONFIG: FormConfig = {
       label: "Unidad a la que pertenece",
       section: "Tu unidad",
       required: true,
+      chart: true,
       options: [
         "Unidad Córdoba Sucre",
         "Unidad Bolívar - Atlántico",
@@ -147,6 +261,7 @@ export const REGISTRATION_FORM_CONFIG: FormConfig = {
       label: "Tipo de identificación",
       section: "Datos personales",
       required: true,
+      chart: true,
       options: [
         "Cédula de ciudadanía",
         "Tarjeta de identidad",
@@ -172,6 +287,7 @@ export const REGISTRATION_FORM_CONFIG: FormConfig = {
       label: "Género",
       section: "Datos personales",
       required: true,
+      chart: true,
       options: ["Femenino", "Masculino", "No binario", "Prefiero no decirlo", "Otro"],
     },
     {
@@ -180,6 +296,7 @@ export const REGISTRATION_FORM_CONFIG: FormConfig = {
       label: "Edad",
       section: "Datos personales",
       required: true,
+      chart: true,
       min: 14,
       max: 99,
     },
@@ -208,6 +325,7 @@ export const REGISTRATION_FORM_CONFIG: FormConfig = {
       label: "País de residencia",
       section: "Contacto",
       required: true,
+      chart: true,
       options: PAISES,
     },
     {
@@ -223,6 +341,7 @@ export const REGISTRATION_FORM_CONFIG: FormConfig = {
       label: "Año en el que participará",
       section: "Participación",
       required: true,
+      chart: true,
       options: ["Año 1", "Año 2", "Año 3", "Año 4"],
     },
     {
@@ -243,6 +362,7 @@ export const REGISTRATION_FORM_CONFIG: FormConfig = {
       type: "select",
       label: "Nivel de formación",
       section: "Participación",
+      chart: true,
       options: [
         "Bachiller",
         "Técnico o tecnólogo",
@@ -258,6 +378,7 @@ export const REGISTRATION_FORM_CONFIG: FormConfig = {
       type: "select",
       label: "¿Cómo se enteró del seminario?",
       section: "Participación",
+      chart: true,
       options: [
         "Redes sociales",
         "Correo institucional",
@@ -272,6 +393,7 @@ export const REGISTRATION_FORM_CONFIG: FormConfig = {
       type: "select",
       label: "Alimentación",
       section: "Logística y salud",
+      chart: true,
       options: [
         "Sin restricciones",
         "Vegetariana",
@@ -324,6 +446,46 @@ export const REGISTRATION_FORM_CONFIG: FormConfig = {
       ],
     },
     {
+      id: "q_mrvg5n",
+      type: "multiselect",
+      label: "Indique cuáles libros de la secuencia de cursos del Instituto Ruhi ha estudiado",
+      section: "Autorizaciones",
+      required: true,
+      options: [
+        "Libro 1",
+        "Libro 2",
+        "Libro 3",
+        "Libro 4",
+        "Libro 5",
+        "Libro 6",
+        "Libro 7",
+        "Libro 8",
+        "Libro 9",
+        "Libro 10",
+        "Libro 11",
+        "Libro 12",
+        "Libro 13",
+        "Libro 14",
+      ],
+    },
+    {
+      id: "q_l31so6",
+      type: "textarea",
+      label:
+        "¿Cuál es su comprensión del propósito del seminario al que está aplicando? Mencione algunas de las razones por las que está interesado en participar.",
+      section: "Autorizaciones",
+      required: false,
+    },
+    {
+      id: "q_1gyzk5",
+      type: "text",
+      label:
+        "¿Qué habilidades o talentos podría ofrecer para apoyar algún taller durante el seminario?",
+      section: "Autorizaciones",
+      required: true,
+      help: 'Las habilidades se enmarcan en categorías como música, arte, pintura, manualidades, etc. Si no aplica, escriba "No aplica".',
+    },
+    {
       id: "habeas",
       type: "checkbox",
       label:
@@ -341,6 +503,23 @@ export const REGISTRATION_FORM_CONFIG: FormConfig = {
   ],
 };
 
+export function cloneFormConfig(config: FormConfig): FormConfig {
+  const units: Record<string, UnitRule> = {};
+  for (const [key, rule] of Object.entries(config.units ?? {})) {
+    units[key] = { ...rule };
+  }
+
+  return {
+    ...config,
+    custom: config.custom ? { ...config.custom } : null,
+    units,
+    fields: config.fields.map((field) => ({
+      ...field,
+      options: field.options ? [...field.options] : undefined,
+    })),
+  };
+}
+
 export function getOptionValue(option: string): string {
   return option.split(" | ")[0]?.trim() ?? "";
 }
@@ -351,6 +530,12 @@ export function getOptionLabel(option: string): string {
 }
 
 export function getFieldLabelForValue(field: FormField, value: FieldValue): string {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => getFieldLabelForValue(field, item))
+      .filter(Boolean)
+      .join(", ");
+  }
   if (typeof value !== "string") return "";
   const match = (field.options ?? []).find((option) => getOptionValue(option) === value);
   return match ? getOptionLabel(match) : value;

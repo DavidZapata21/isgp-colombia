@@ -1,8 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type FieldValue,
+  type FormConfig,
   type FormErrors,
   type FormField,
   type FormValues,
@@ -13,6 +15,17 @@ import {
   groupFormFields,
   REGISTRATION_FORM_CONFIG,
 } from "@/config/registration-form";
+import { loadSavedFormConfig } from "@/lib/form-config-storage";
+import {
+  formatLongDate,
+  formatLongDateTime,
+  getFormCloseReason,
+  getUnitField,
+  getUnitNotice,
+  getUnitRule,
+  isUnitClosed,
+} from "@/lib/form-schedule";
+import { applyBrandToDocument } from "@/lib/form-theme";
 import {
   cleanRegistrationValues,
   generatePreviewCode,
@@ -29,6 +42,13 @@ type ToastState = {
   message: string;
   kind: "default" | "bad";
 } | null;
+
+type RegistrationFormProps = {
+  configOverride?: FormConfig;
+  preview?: boolean;
+};
+
+const EMAIL_RE = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/;
 
 const WIDE_FIELD_TYPES = new Set<FormField["type"]>([
   "textarea",
@@ -58,18 +78,22 @@ function CheckIcon() {
 
 type FieldControlProps = {
   field: FormField;
+  config: FormConfig;
   value: FieldValue;
   error?: string;
   fullWidth?: boolean;
+  isUnitField?: boolean;
   onChange: (fieldId: string, value: FieldValue) => void;
   registerNode: (fieldId: string, node: HTMLDivElement | null) => void;
 };
 
 function FieldControl({
   field,
+  config,
   value,
   error,
   fullWidth = false,
+  isUnitField = false,
   onChange,
   registerNode,
 }: FieldControlProps) {
@@ -97,6 +121,13 @@ function FieldControl({
     </span>
   ) : null;
 
+  const isChoiceGroup = field.type === "radio" || field.type === "multiselect";
+  const selectedArray = Array.isArray(value) ? value : [];
+  const unitNotice =
+    isUnitField && typeof value === "string"
+      ? getUnitNotice(config, value)
+      : { text: "", kind: "" as const };
+
   return (
     <div
       className={wrapClass}
@@ -119,6 +150,47 @@ function FieldControl({
             {requiredMark}
           </span>
         </label>
+      ) : isChoiceGroup ? (
+        <fieldset className="isgp-field-group" style={{ border: 0, margin: 0, padding: 0 }}>
+          <legend className="isgp-lab">
+            {field.label}
+            {requiredMark}
+          </legend>
+          <div className="isgp-opts">
+            {(field.options ?? []).map((option) => {
+              const optionValue = getOptionValue(option);
+              const closed = isUnitField && isUnitClosed(config, optionValue);
+              const isChecked =
+                field.type === "multiselect"
+                  ? selectedArray.includes(optionValue)
+                  : value === optionValue;
+              return (
+                <label key={optionValue} className="isgp-opt">
+                  <input
+                    type={field.type === "multiselect" ? "checkbox" : "radio"}
+                    name={inputId}
+                    value={optionValue}
+                    checked={isChecked}
+                    onChange={() => {
+                      if (field.type === "multiselect") {
+                        const next = isChecked
+                          ? selectedArray.filter((item) => item !== optionValue)
+                          : [...selectedArray, optionValue];
+                        onChange(field.id, next);
+                      } else {
+                        onChange(field.id, optionValue);
+                      }
+                    }}
+                  />
+                  <span>
+                    {getOptionLabel(option)}
+                    {closed ? " · cerrada" : ""}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
       ) : (
         <>
           <label className="isgp-lab" htmlFor={inputId}>
@@ -149,9 +221,11 @@ function FieldControl({
               <option value="">Selecciona…</option>
               {(field.options ?? []).map((option) => {
                 const optionValue = getOptionValue(option);
+                const closed = isUnitField && isUnitClosed(config, optionValue);
                 return (
                   <option key={optionValue} value={optionValue}>
                     {getOptionLabel(option)}
+                    {closed ? " · cerrada" : ""}
                   </option>
                 );
               })}
@@ -178,6 +252,9 @@ function FieldControl({
       )}
 
       {field.help ? <div className="isgp-hint">{field.help}</div> : null}
+      {unitNotice.text ? (
+        <div className={`isgp-hint ${unitNotice.kind}`}>{unitNotice.text}</div>
+      ) : null}
       {error ? (
         <div className="isgp-err" id={errorId} role="alert">
           {error}
@@ -187,8 +264,10 @@ function FieldControl({
   );
 }
 
-export function RegistrationForm() {
-  const config = REGISTRATION_FORM_CONFIG;
+export function RegistrationForm({ configOverride, preview = false }: RegistrationFormProps) {
+  const [storedConfig, setStoredConfig] = useState<FormConfig | null>(null);
+  const config = configOverride ?? storedConfig ?? REGISTRATION_FORM_CONFIG;
+
   const [values, setValues] = useState<FormValues>(() => getDefaultValues(config.fields));
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitted, setSubmitted] = useState<SubmittedPreview | null>(null);
@@ -196,6 +275,22 @@ export function RegistrationForm() {
 
   const fieldNodesRef = useRef<Record<string, HTMLDivElement | null>>({});
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (configOverride) return;
+    const saved = loadSavedFormConfig();
+    if (saved) {
+      setStoredConfig(saved);
+      setValues((prev) => ({
+        ...getDefaultValues(saved.fields),
+        ...prev,
+      }));
+    }
+  }, [configOverride]);
+
+  useEffect(() => {
+    applyBrandToDocument(config);
+  }, [config]);
 
   useEffect(() => {
     return () => {
@@ -231,7 +326,24 @@ export function RegistrationForm() {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (preview) return;
+
+    const closeReason = getFormCloseReason(config);
+    if (closeReason) {
+      showToast("Las inscripciones están cerradas.", "bad");
+      return;
+    }
+
     const validationErrors = validateRegistration(config.fields, values);
+    const gate = getUnitField(config);
+    if (gate) {
+      const selected = values[gate.id];
+      if (typeof selected === "string" && isUnitClosed(config, selected)) {
+        validationErrors[gate.id] =
+          "Las inscripciones de esta unidad cerraron. Solicita tu inscripción por correo.";
+      }
+    }
+
     setErrors(validationErrors);
 
     const firstInvalid = getInputFields(config.fields).find((field) => validationErrors[field.id]);
@@ -264,11 +376,26 @@ export function RegistrationForm() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const unitGateField = config.fields.find(
-    (field) => field.id === config.unitField && field.type === "select"
-  );
+  const copyText = (text: string) => {
+    try {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => showToast("Copiado."))
+        .catch(() => showToast("No se pudo copiar. Selecciona el texto y cópialo.", "bad"));
+    } catch {
+      showToast("No se pudo copiar. Selecciona el texto y cópialo.", "bad");
+    }
+  };
+
+  const unitGateField = getUnitField(config);
   const selectedUnit = unitGateField ? values[unitGateField.id] : undefined;
-  const hasSelectedUnit = typeof selectedUnit === "string" && selectedUnit.trim().length > 0;
+  const selectedUnitStr = typeof selectedUnit === "string" ? selectedUnit : "";
+  const hasSelectedUnit = !unitGateField || selectedUnitStr.trim().length > 0;
+  const selectedUnitClosed =
+    Boolean(unitGateField && selectedUnitStr) && isUnitClosed(config, selectedUnitStr);
+
+  const formCloseReason = getFormCloseReason(config);
+
   const remainingSections = groupFormFields(
     config.fields.filter((field) => !unitGateField || field.id !== unitGateField.id)
   );
@@ -293,18 +420,107 @@ export function RegistrationForm() {
         .filter((row): row is { label: string; value: string } => row !== null)
     : [];
 
+  const renderBanner = () => {
+    if (!config.banner) return null;
+    if (config.banner.startsWith("/")) {
+      return (
+        <Image
+          src={config.banner}
+          alt="Participantes del seminario ISGP"
+          width={1024}
+          height={682}
+          priority
+          className="isgp-banner"
+        />
+      );
+    }
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={config.banner} alt="Portada del formulario" className="isgp-banner" />
+    );
+  };
+
+  const renderClosedUnitNotice = () => {
+    if (!unitGateField || !selectedUnitStr) return null;
+    const rule = getUnitRule(config, selectedUnitStr);
+    const rawEmail = String(rule.email || config.contactEmail || "").trim();
+    const contactEmail = EMAIL_RE.test(rawEmail) ? rawEmail : "";
+    const unitLabel = getFieldLabelForValue(unitGateField, selectedUnitStr);
+
+    return (
+      <div className="isgp-banner-note bad isgp-stack" style={{ gap: "12px" }}>
+        <b>
+          {`Las inscripciones de ${unitLabel} están cerradas${
+            rule.close && !rule.closed ? ` desde el ${formatLongDate(rule.close)}` : ""
+          }.`}
+        </b>
+        <p style={{ margin: 0 }}>
+          {`No puedes registrarte en esta unidad. Para solicitar tu inscripción envía un correo con tu nombre completo, tipo y número de identificación y tu unidad${
+            contactEmail ? ", a:" : " al organizador de tu unidad."
+          }`}
+        </p>
+        {contactEmail ? (
+          <div className="isgp-row">
+            <span className="isgp-code">{contactEmail}</span>
+            <button type="button" className="isgp-btn sm" onClick={() => copyText(contactEmail)}>
+              Copiar
+            </button>
+            <a
+              className="isgp-btn sm"
+              href={`mailto:${contactEmail}?subject=${encodeURIComponent(
+                `Solicitud de inscripción ISGP - ${unitLabel}`
+              )}`}
+            >
+              Abrir correo
+            </a>
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  const renderClosedFormBanner = () => {
+    if (formCloseReason === "all-units") {
+      return (
+        <div className="isgp-banner-note bad">
+          Las inscripciones de todas las unidades están cerradas.
+        </div>
+      );
+    }
+    if (formCloseReason === "auto" && config.autoCloseAt) {
+      return (
+        <div className="isgp-banner-note bad">
+          {`Las inscripciones cerraron automáticamente el ${formatLongDateTime(config.autoCloseAt)}.`}
+        </div>
+      );
+    }
+    return <div className="isgp-banner-note bad">Las inscripciones están cerradas por ahora.</div>;
+  };
+
   return (
     <>
+      {renderBanner()}
+
       <div className="isgp-card form">
+        {preview ? (
+          <div className="isgp-banner-note" style={{ marginBottom: "18px" }}>
+            Vista previa de tus cambios del constructor. Aquí no se envía nada.
+          </div>
+        ) : null}
+
         <div>
           <div className="isgp-eyebrow">{config.editionName}</div>
           <h1 className="isgp-h1">{config.title}</h1>
-          <p className="isgp-muted" style={{ marginTop: "8px" }}>
-            {config.description}
-          </p>
+          {config.description ? (
+            <p className="isgp-muted" style={{ marginTop: "8px" }}>
+              {config.description}
+            </p>
+          ) : null}
         </div>
 
-        {submitted ? (
+        {formCloseReason ? (
+          <div style={{ marginTop: "22px" }}>{renderClosedFormBanner()}</div>
+        ) : submitted ? (
           <div className="isgp-done" style={{ marginTop: "22px" }}>
             <div className="isgp-tick">
               <CheckIcon />
@@ -344,13 +560,15 @@ export function RegistrationForm() {
           >
             {unitGateField ? (
               <section className="isgp-sec">
-                <h2 className="isgp-h2">Tu unidad</h2>
+                <h2 className="isgp-h2">{unitGateField.section || "Tu unidad"}</h2>
                 <div className="isgp-grid">
                   <FieldControl
                     field={unitGateField}
+                    config={config}
                     value={values[unitGateField.id]}
                     error={errors[unitGateField.id]}
                     fullWidth
+                    isUnitField
                     onChange={handleFieldChange}
                     registerNode={registerNode}
                   />
@@ -362,16 +580,19 @@ export function RegistrationForm() {
               <div className="isgp-banner-note ok">
                 Elige tu unidad para continuar con el registro.
               </div>
+            ) : selectedUnitClosed ? (
+              renderClosedUnitNotice()
             ) : (
               <>
                 {remainingSections.map((section) => (
-                  <section key={section.name} className="isgp-sec">
+                  <section key={section.name || "sin-seccion"} className="isgp-sec">
                     {section.name ? <h2 className="isgp-h2">{section.name}</h2> : null}
                     <div className="isgp-grid">
                       {section.items.map((field) => (
                         <FieldControl
                           key={field.id}
                           field={field}
+                          config={config}
                           value={values[field.id]}
                           error={errors[field.id]}
                           onChange={handleFieldChange}
@@ -383,7 +604,7 @@ export function RegistrationForm() {
                 ))}
 
                 <div className="isgp-submitrow">
-                  <button type="submit" className="isgp-btn primary">
+                  <button type="submit" className="isgp-btn primary" disabled={preview}>
                     Enviar registro
                   </button>
                   <span className="isgp-small isgp-muted">Los campos con * son obligatorios.</span>

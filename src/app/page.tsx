@@ -18,14 +18,6 @@ export default function Home() {
         <div className="isgp-orgname">{REGISTRATION_FORM_CONFIG.org}</div>
       </header>
       <main className="isgp-main">
-        <Image
-          src="/images/banner.jpg"
-          alt="Participantes del seminario ISGP"
-          width={1024}
-          height={768}
-          priority
-          className="isgp-banner"
-        />
         <Suspense
           fallback={
             <div className="isgp-card form">
