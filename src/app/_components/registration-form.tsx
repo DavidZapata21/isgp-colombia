@@ -15,7 +15,6 @@ import {
   groupFormFields,
   REGISTRATION_FORM_CONFIG,
 } from "@/config/registration-form";
-import { loadSavedFormConfig } from "@/lib/form-config-storage";
 import {
   formatLongDate,
   formatLongDateTime,
@@ -29,10 +28,10 @@ import { buildFormSteps } from "@/lib/form-steps";
 import { applyBrandToDocument } from "@/lib/form-theme";
 import {
   cleanRegistrationValues,
-  generatePreviewCode,
   getInputFields,
   validateRegistration,
 } from "@/lib/registration-validation";
+import type { RegistrationEntry } from "@/lib/server-storage";
 
 type SubmittedPreview = {
   code: string;
@@ -45,6 +44,7 @@ type ToastState = {
 } | null;
 
 type RegistrationFormProps = {
+  initialConfig?: FormConfig;
   configOverride?: FormConfig;
   preview?: boolean;
 };
@@ -265,30 +265,22 @@ function FieldControl({
   );
 }
 
-export function RegistrationForm({ configOverride, preview = false }: RegistrationFormProps) {
-  const [storedConfig, setStoredConfig] = useState<FormConfig | null>(null);
-  const config = configOverride ?? storedConfig ?? REGISTRATION_FORM_CONFIG;
+export function RegistrationForm({
+  initialConfig,
+  configOverride,
+  preview = false,
+}: RegistrationFormProps) {
+  const config = configOverride ?? initialConfig ?? REGISTRATION_FORM_CONFIG;
 
   const [values, setValues] = useState<FormValues>(() => getDefaultValues(config.fields));
   const [errors, setErrors] = useState<FormErrors>({});
   const [stepIndex, setStepIndex] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<SubmittedPreview | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
 
   const fieldNodesRef = useRef<Record<string, HTMLDivElement | null>>({});
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (configOverride) return;
-    const saved = loadSavedFormConfig();
-    if (saved) {
-      setStoredConfig(saved);
-      setValues((prev) => ({
-        ...getDefaultValues(saved.fields),
-        ...prev,
-      }));
-    }
-  }, [configOverride]);
 
   useEffect(() => {
     applyBrandToDocument(config);
@@ -383,9 +375,9 @@ export function RegistrationForm({ configOverride, preview = false }: Registrati
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (preview) return;
+    if (preview || submitting) return;
     if (!isLastStep) {
       handleNextStep();
       return;
@@ -422,14 +414,42 @@ export function RegistrationForm({ configOverride, preview = false }: Registrati
     }
 
     const cleaned = cleanRegistrationValues(config.fields, values);
-    setSubmitted({
-      code: generatePreviewCode(),
-      values: cleaned,
-    });
-    setValues(getDefaultValues(config.fields));
-    setErrors({});
-    setStepIndex(0);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setSubmitting(true);
+    try {
+      const response = await fetch("/api/registrations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: cleaned }),
+      });
+
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        errors?: FormErrors;
+        entry?: RegistrationEntry;
+      };
+
+      if (!response.ok || !payload.ok || !payload.entry) {
+        if (payload.errors) {
+          setErrors(payload.errors);
+        }
+        showToast(payload.error || "No se pudo guardar tu registro. Inténtalo de nuevo.", "bad");
+        return;
+      }
+
+      setSubmitted({
+        code: payload.entry.code,
+        values: payload.entry.answers,
+      });
+      setValues(getDefaultValues(config.fields));
+      setErrors({});
+      setStepIndex(0);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      showToast("Error de conexión al guardar el registro. Inténtalo de nuevo.", "bad");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleReset = () => {
@@ -502,8 +522,14 @@ export function RegistrationForm({ configOverride, preview = false }: Registrati
       );
     }
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={config.banner} alt="Portada del formulario" className="isgp-banner" />
+      <Image
+        src={config.banner}
+        alt="Portada del formulario"
+        width={1024}
+        height={682}
+        unoptimized
+        className="isgp-banner"
+      />
     );
   };
 
@@ -608,9 +634,8 @@ export function RegistrationForm({ configOverride, preview = false }: Registrati
                 ))}
               </dl>
             ) : null}
-            <div className="isgp-banner-note">
-              Vista previa sin almacenamiento conectado: los datos aún no se guardan en base de
-              datos ni se habilitan pagos todavía.
+            <div className="isgp-banner-note ok">
+              Tu inscripción quedó guardada correctamente en el servidor.
             </div>
             <div className="isgp-row">
               <button className="isgp-btn primary" type="button" onClick={handleReset}>
@@ -706,8 +731,8 @@ export function RegistrationForm({ configOverride, preview = false }: Registrati
                   Siguiente
                 </button>
               ) : (
-                <button type="submit" className="isgp-btn primary" disabled={preview}>
-                  Enviar registro
+                <button type="submit" className="isgp-btn primary" disabled={preview || submitting}>
+                  {submitting ? "Enviando…" : "Enviar registro"}
                 </button>
               )}
 

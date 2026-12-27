@@ -1,9 +1,14 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Suspense } from "react";
-import { REGISTRATION_FORM_CONFIG } from "@/config/registration-form";
+import { readFormConfig } from "@/lib/server-storage";
 import { RegistrationForm } from "./_components/registration-form";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const initialConfig = await readFormConfig();
+
   return (
     <div className="isgp-wrap">
       <header className="isgp-brandbar">
@@ -15,18 +20,24 @@ export default function Home() {
           priority
           className="isgp-logo"
         />
-        <div className="isgp-orgname">{REGISTRATION_FORM_CONFIG.org}</div>
+        <div className="isgp-orgname">{initialConfig.org}</div>
+        <nav className="isgp-tabs" aria-label="Navegación">
+          <Link href="/" aria-current="page">
+            Formulario
+          </Link>
+          <Link href="/guestbook">Libro de visitas</Link>
+        </nav>
       </header>
       <main className="isgp-main">
         <Suspense
           fallback={
             <div className="isgp-card form">
-              <div className="isgp-eyebrow">{REGISTRATION_FORM_CONFIG.editionName}</div>
-              <h1 className="isgp-h1">{REGISTRATION_FORM_CONFIG.title}</h1>
+              <div className="isgp-eyebrow">{initialConfig.editionName}</div>
+              <h1 className="isgp-h1">{initialConfig.title}</h1>
             </div>
           }
         >
-          <RegistrationForm />
+          <RegistrationForm initialConfig={initialConfig} />
         </Suspense>
       </main>
     </div>

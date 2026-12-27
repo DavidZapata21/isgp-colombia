@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RegistrationForm } from "@/app/_components/registration-form";
@@ -16,11 +17,6 @@ import {
   REGISTRATION_FORM_CONFIG,
   type UnitRule,
 } from "@/config/registration-form";
-import {
-  clearSavedFormConfig,
-  loadSavedFormConfig,
-  saveFormConfigLocally,
-} from "@/lib/form-config-storage";
 import {
   type DuplicateReason,
   parseQuestionsJson,
@@ -60,10 +56,16 @@ function duplicateReasonLabel(reason: DuplicateReason, existingId: string): stri
   return `Pregunta repetida en el JSON (igual a ${existingId})`;
 }
 
-export function FormBuilder() {
-  const [draft, setDraft] = useState<FormConfig>(() => cloneFormConfig(REGISTRATION_FORM_CONFIG));
-  const [hasStoredConfig, setHasStoredConfig] = useState(false);
+type FormBuilderProps = {
+  initialConfig?: FormConfig;
+};
+
+export function FormBuilder({ initialConfig }: FormBuilderProps) {
+  const [draft, setDraft] = useState<FormConfig>(() =>
+    cloneFormConfig(initialConfig ?? REGISTRATION_FORM_CONFIG)
+  );
   const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [armedReset, setArmedReset] = useState(false);
   const [armedClearQuestions, setArmedClearQuestions] = useState(false);
   const [previewMode, setPreviewMode] = useState(false);
@@ -88,12 +90,6 @@ export function FormBuilder() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const saved = loadSavedFormConfig();
-    if (saved) {
-      setDraft(saved);
-      setHasStoredConfig(true);
-    }
-
     return () => {
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
       if (clearQuestionsTimerRef.current) clearTimeout(clearQuestionsTimerRef.current);
@@ -313,7 +309,7 @@ export function FormBuilder() {
     }));
   };
 
-  const handleRestoreTemplate = () => {
+  const handleRestoreTemplate = async () => {
     if (!armedReset) {
       setArmedReset(true);
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
@@ -328,27 +324,49 @@ export function FormBuilder() {
     setArmedClearQuestions(false);
     if (clearQuestionsTimerRef.current) clearTimeout(clearQuestionsTimerRef.current);
 
-    clearSavedFormConfig();
-    const fresh = cloneFormConfig(REGISTRATION_FORM_CONFIG);
-    setDraft(fresh);
-    setQuestionsFileName(null);
-    setUploadedFields(null);
-    setQuestionsError(null);
-    setVerification(null);
-    setDirty(false);
-    setHasStoredConfig(false);
-    showToast("Plantilla ISGP restaurada.");
+    setSaving(true);
+    try {
+      const response = await fetch("/api/form-config", { method: "DELETE" });
+      const payload = (await response.json()) as { config?: FormConfig };
+      const fresh = cloneFormConfig(payload.config ?? REGISTRATION_FORM_CONFIG);
+      setDraft(fresh);
+      setQuestionsFileName(null);
+      setUploadedFields(null);
+      setQuestionsError(null);
+      setVerification(null);
+      setDirty(false);
+      showToast("Plantilla ISGP restaurada en el servidor.");
+    } catch {
+      showToast("No se pudo restaurar la plantilla en el servidor.", "bad");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleSave = () => {
-    const ok = saveFormConfigLocally(draft);
-    if (!ok) {
-      showToast("No se pudo guardar en este navegador (espacio insuficiente).", "bad");
-      return;
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const response = await fetch("/api/form-config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(draft),
+      });
+      if (!response.ok) {
+        showToast("No se pudo guardar la configuración en el servidor.", "bad");
+        return;
+      }
+      const payload = (await response.json()) as { config?: FormConfig };
+      if (payload.config) {
+        setDraft(cloneFormConfig(payload.config));
+      }
+      setDirty(false);
+      showToast("Cambios guardados en el servidor. Ya se reflejan en el formulario.");
+    } catch {
+      showToast("Error de conexión al guardar la configuración.", "bad");
+    } finally {
+      setSaving(false);
     }
-    setDirty(false);
-    setHasStoredConfig(true);
-    showToast("Cambios guardados localmente. Ya se reflejan en el formulario.");
   };
 
   const inputQuestionCount = getInputFields(draft.fields).length;
@@ -358,11 +376,11 @@ export function FormBuilder() {
   const unitField = getUnitField(draft);
   const closeReason = getFormCloseReason(draft);
 
-  const statusText = dirty
-    ? "Cambios sin guardar"
-    : hasStoredConfig
-      ? "Guardado localmente en este navegador"
-      : "Plantilla ISGP por defecto";
+  const statusText = saving
+    ? "Guardando en servidor…"
+    : dirty
+      ? "Cambios sin guardar"
+      : "Guardado en servidor (data/form-config.json)";
 
   return (
     <>
@@ -391,10 +409,9 @@ export function FormBuilder() {
           </button>
         </div>
 
-        <div className="isgp-banner-note">
-          Almacenamiento remoto pendiente: los cambios que guardes aquí se conservan en este
-          navegador (`localStorage`) y se reflejan de inmediato en la vista previa y en el
-          formulario público.
+        <div className="isgp-banner-note ok">
+          Almacenamiento activo en servidor (<code>data/form-config.json</code>): los cambios que
+          guardes aquí aplican globalmente para todos los participantes del formulario.
         </div>
 
         {previewMode ? (
@@ -568,8 +585,13 @@ export function FormBuilder() {
                   <span className="isgp-lab">Imagen de portada</span>
                   <div className="isgp-thumb">
                     {draft.banner ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={draft.banner} alt="Portada actual" />
+                      <Image
+                        src={draft.banner}
+                        alt="Portada actual"
+                        width={190}
+                        height={64}
+                        unoptimized
+                      />
                     ) : (
                       <span className="isgp-small isgp-muted">Sin imagen de portada</span>
                     )}
@@ -1032,8 +1054,13 @@ export function FormBuilder() {
 
       <div className="isgp-savebar">
         <div className="isgp-in-bar">
-          <button type="button" className="isgp-btn primary" disabled={!dirty} onClick={handleSave}>
-            Guardar cambios
+          <button
+            type="button"
+            className="isgp-btn primary"
+            disabled={!dirty || saving}
+            onClick={handleSave}
+          >
+            {saving ? "Guardando…" : "Guardar cambios"}
           </button>
           <span className="isgp-small isgp-muted">{statusText}</span>
           <span className="isgp-sp" />

@@ -1,13 +1,21 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { readFormConfig, readRegistrations } from "@/lib/server-storage";
 import { AdminPanel } from "./_components/admin-panel";
 import { AdminShell } from "./_components/admin-shell";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Portal administrativo",
 };
 
-export default function AdminPage() {
+export default async function AdminPage() {
+  const [initialConfig, initialEntries] = await Promise.all([
+    readFormConfig(),
+    readRegistrations(),
+  ]);
+
   return (
     <AdminShell active="panel">
       <Suspense
@@ -17,7 +25,7 @@ export default function AdminPage() {
           </div>
         }
       >
-        <AdminPanel />
+        <AdminPanel initialConfig={initialConfig} initialEntries={initialEntries} />
       </Suspense>
     </AdminShell>
   );

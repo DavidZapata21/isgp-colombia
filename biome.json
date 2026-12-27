@@ -14,6 +14,7 @@
       "!**/dist",
       "!**/build",
       "!**/public",
+      "!**/docs",
       "!**/.vercel",
       "!**/coverage",
       "!**/*.min.js"

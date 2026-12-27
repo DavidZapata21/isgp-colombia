@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { readFormConfig } from "@/lib/server-storage";
 import { AdminShell } from "../_components/admin-shell";
 import { FormBuilder } from "./_components/form-builder";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Constructor del formulario",
 };
 
-export default function AdminConstructorPage() {
+export default async function AdminConstructorPage() {
+  const initialConfig = await readFormConfig();
+
   return (
     <AdminShell active="constructor" extraWrapClass="isgp-wrap-builder">
       <Suspense
@@ -17,7 +22,7 @@ export default function AdminConstructorPage() {
           </div>
         }
       >
-        <FormBuilder />
+        <FormBuilder initialConfig={initialConfig} />
       </Suspense>
     </AdminShell>
   );

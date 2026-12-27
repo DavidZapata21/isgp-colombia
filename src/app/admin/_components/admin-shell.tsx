@@ -28,6 +28,7 @@ export function AdminShell({ active, extraWrapClass, children }: AdminShellProps
         <div className="isgp-orgname">{REGISTRATION_FORM_CONFIG.org}</div>
         <nav className="isgp-tabs" aria-label="Secciones">
           <Link href="/">Formulario</Link>
+          <Link href="/guestbook">Libro de visitas</Link>
           <Link href="/admin" aria-current={active === "panel" ? "page" : undefined}>
             Panel
           </Link>
